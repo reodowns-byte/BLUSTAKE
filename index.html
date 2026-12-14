@@ -1062,6 +1062,7 @@ body > .header{position:sticky!important;top:0!important;z-index:120!important}
 
 <div class="modal-back" id="authModal" role="dialog" aria-modal="true" aria-labelledby="authTitle">
   <div class="modal">
+    <button type="button" id="authCloseX" aria-label="Close sign in" class="auth-close-x">×</button>
     <h2 id="authTitle">Sign in to BLUSTAKE</h2>
     <p class="muted">Create an account or sign in to continue.</p>
     <div class="tabs"><button class="active" id="loginTab">Sign in</button><button id="signupTab">Create account</button></div>
@@ -1112,8 +1113,22 @@ function setStatus(id, message, kind="") {
 function money(n) {
   return "GH₵" + Number(n || 0).toLocaleString("en-GH",{minimumFractionDigits:2,maximumFractionDigits:2});
 }
-function showAuth() { $("authModal").classList.add("open"); }
-function hideAuth() { $("authModal").classList.remove("open"); }
+function showAuth() {
+  const modal=$("authModal");
+  if(!modal)return;
+  modal.classList.add("open");
+  modal.style.display="flex";
+  modal.setAttribute("aria-hidden","false");
+  document.body.classList.add("auth-open");
+}
+function hideAuth() {
+  const modal=$("authModal");
+  if(!modal)return;
+  modal.classList.remove("open");
+  modal.style.display="none";
+  modal.setAttribute("aria-hidden","true");
+  document.body.classList.remove("auth-open");
+}
 function updateHeaderAccountControls(){
   const loggedIn=!!currentUser;
   $("authButton").style.display=loggedIn?"none":"inline-flex";
@@ -1642,6 +1657,27 @@ $("registerButton").addEventListener("click",()=>{setAuthMode("signup");showAuth
 $("headerDepositButton").addEventListener("click",()=>setView("wallet"));
 $("headerBalanceButton").addEventListener("click",async()=>{await refreshWalletBalance();setView("wallet");});
 $("closeAuth").addEventListener("click",hideAuth);
+/* Reliable authentication modal controls: capture clicks before other page handlers. */
+document.addEventListener("click",function(e){
+  const login=e.target.closest("#authButton");
+  const register=e.target.closest("#registerButton");
+  const close=e.target.closest("#closeAuth,#authCloseX");
+  const backdrop=e.target.id==="authModal";
+  if(login){
+    e.preventDefault();e.stopPropagation();
+    setAuthMode("login");showAuth();
+  }else if(register){
+    e.preventDefault();e.stopPropagation();
+    setAuthMode("signup");showAuth();
+  }else if(close||backdrop){
+    e.preventDefault();e.stopPropagation();
+    hideAuth();
+  }
+},true);
+document.addEventListener("keydown",function(e){
+  if(e.key==="Escape"&&$("authModal")?.classList.contains("open"))hideAuth();
+});
+
 $("loginTab").addEventListener("click",()=>setAuthMode("login"));
 $("signupTab").addEventListener("click",()=>setAuthMode("signup"));
 function setAuthMode(mode) {
@@ -3276,4 +3312,13 @@ button, a, input, select, textarea {
 .booking-mode-tabs button{min-height:42px}
 
 
+
+/* Authentication modal interaction and mobile stacking fix */
+#authModal{z-index:100000;pointer-events:none}
+#authModal.open{display:flex!important;pointer-events:auto}
+#authModal .modal{position:relative;z-index:1;pointer-events:auto;max-height:calc(100dvh - 36px);overflow-y:auto}
+#authModal .auth-close-x{position:absolute;right:14px;top:12px;width:38px;height:38px;border:0;border-radius:50%;background:#eaf1f8;color:#174b78;font-size:27px;line-height:1;z-index:3;cursor:pointer}
+#authModal .modal:before{padding-right:52px}
+body.auth-open{overflow:hidden}
+#authButton,#registerButton{position:relative;z-index:2;pointer-events:auto;touch-action:manipulation}
 </style>
