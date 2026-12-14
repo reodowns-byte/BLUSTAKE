@@ -991,6 +991,10 @@ body > .header{position:sticky!important;top:0!important;z-index:120!important}
     </div>
   </section>
 
+  <section class="section" id="virtualGamesSection" aria-label="BLUSTAKE virtual games">
+    <div class="section-head"><h2>Virtual Games</h2><span class="muted">BLUSTAKE</span></div>
+    <div id="virtualGamesList" class="virtual-games-grid"><p class="muted">Virtual games will appear here when published by the admin.</p></div>
+  </section>
   <section id="view-admin" class="view hidden">
     <div class="section">
       <h2>BLUSTAKE Admin</h2>
@@ -1029,6 +1033,25 @@ body > .header{position:sticky!important;top:0!important;z-index:120!important}
         <div class="divider"></div><h3>Recent withdrawal requests</h3><div id="adminWithdrawalsList" class="muted">Not loaded.</div>
         <div class="divider"></div><h3>Recent wallet ledger entries</h3><div id="adminLedgerList" class="muted">Not loaded.</div>
       </div>
+      <div class="divider"></div>
+      <section class="section" id="adminVirtualGames">
+        <h3>Create and manage virtual games</h3>
+        <p class="muted">Create games here, set the displayed markets and odds, then publish them to the users' Virtual Games section. Published games use the same betslip selection flow.</p>
+        <div class="admin-grid">
+          <div><label for="virtualGameName">Game name</label><input id="virtualGameName" class="field" placeholder="e.g. BLUSTAKE Virtual League"></div>
+          <div><label for="virtualGameCategory">Category</label><select id="virtualGameCategory" class="field"><option>Virtual Football</option><option>Virtual Basketball</option><option>Virtual Racing</option><option>Other</option></select></div>
+          <div><label for="virtualHome">Home / competitor 1</label><input id="virtualHome" class="field" placeholder="Team Blue"></div>
+          <div><label for="virtualAway">Away / competitor 2</label><input id="virtualAway" class="field" placeholder="Team Gold"></div>
+          <div><label for="virtualKickoff">Start time</label><input id="virtualKickoff" class="field" type="datetime-local"></div>
+          <div><label for="virtualStatus">Publication</label><select id="virtualStatus" class="field"><option value="published">Publish immediately</option><option value="draft">Save as draft</option></select></div>
+          <div><label for="virtualHomeOdds">Home odds</label><input id="virtualHomeOdds" class="field" type="number" min="1.01" step="0.01" value="2.10"></div>
+          <div><label for="virtualDrawOdds">Draw odds</label><input id="virtualDrawOdds" class="field" type="number" min="1.01" step="0.01" value="3.20"></div>
+          <div><label for="virtualAwayOdds">Away odds</label><input id="virtualAwayOdds" class="field" type="number" min="1.01" step="0.01" value="3.40"></div>
+        </div>
+        <button type="button" class="btn full" id="createVirtualGame">Create virtual game</button>
+        <p class="status" id="virtualAdminStatus" role="status" aria-live="polite"></p>
+        <div id="adminVirtualGamesList" class="muted">Virtual games load after admin verification.</div>
+      </section>
       <div class="divider"></div>
       <p class="muted">Create and manage BLUSTAKE fixtures. Created fixtures use the same match-card layout as the main list. Admin-created match simulations should not be mistaken for independently verified real-world fixtures.</p>
       <div class="notice">Apply the supplied Supabase SQL migration before creating fixtures. Match clock, score events and markets are stored centrally so signed-in accounts see the same state.</div>
@@ -2392,6 +2415,69 @@ setInterval(()=>{if(supabaseClient)loadFixtures();},15000);
   root.addEventListener("touchend",()=>{clearInterval(autoSlide);autoSlide=setInterval(()=>show(index+1),5000);},{passive:true});
 })();
 
+
+// BLUSTAKE virtual games: admin-managed records, rendered into the shared odds/betslip flow.
+let blustakeVirtualGames=[];
+function renderVirtualGames(){
+ const root=document.getElementById("virtualGamesList");if(!root)return;
+ const games=blustakeVirtualGames.filter(g=>g.status==="published");
+ if(!games.length){root.innerHTML='<p class="muted">No virtual games are published yet.</p>';return;}
+ root.innerHTML=games.map(g=>{
+  const odds=g.odds||{};
+  const id=String(g.id);
+  const match=String(g.home_name)+" vs "+String(g.away_name);
+  return `<article class="virtual-game-card"><h3>${escapeHtml(g.name)}</h3><div class="virtual-game-meta">${escapeHtml(g.category)} · ${escapeHtml(match)} · ${g.starts_at?new Date(g.starts_at).toLocaleString():"Schedule TBC"}</div><div class="virtual-game-odds">${[["1","home"],["X","draw"],["2","away"]].map(([label,key])=>`<button type="button" data-external-fixture="virtual-${escapeHtml(id)}" data-external-match="${escapeHtml(match)}" data-market="${escapeHtml(g.name)} · ${label}" data-odds="${Number(odds[key])}" aria-label="${label} ${Number(odds[key]).toFixed(2)}"><small>${label}</small>${Number(odds[key]).toFixed(2)}</button>`).join("")}</div></article>`;
+ }).join("");
+}
+async function loadVirtualGames(){
+ if(!supabaseClient)return;
+ const {data,error}=await supabaseClient.from("blustake_virtual_games").select("*").order("starts_at",{ascending:true});
+ if(error){const root=document.getElementById("virtualGamesList");if(root)root.innerHTML='<p class="muted">Virtual games are not available yet. Apply the virtual-games SQL migration.</p>';return;}
+ blustakeVirtualGames=data||[];renderVirtualGames();renderAdminVirtualGames();
+}
+function renderAdminVirtualGames(){
+ const root=document.getElementById("adminVirtualGamesList");if(!root)return;
+ if(!blustakeVirtualGames.length){root.textContent="No virtual games created yet.";return;}
+ root.innerHTML=blustakeVirtualGames.map(g=>`<div class="virtual-game-admin-row"><div><strong>${escapeHtml(g.name)}</strong><div class="muted">${escapeHtml(g.home_name)} vs ${escapeHtml(g.away_name)} · ${escapeHtml(g.status)}</div></div><div><button class="btn secondary" type="button" data-vgame-toggle="${escapeHtml(g.id)}">${g.status==="published"?"Unpublish":"Publish"}</button> <button class="btn secondary" type="button" data-vgame-delete="${escapeHtml(g.id)}">Delete</button></div></div>`).join("");
+}
+document.getElementById("createVirtualGame")?.addEventListener("click",async()=>{
+ const status=document.getElementById("virtualAdminStatus");
+ const set=(msg,kind="")=>{if(status){status.textContent=msg;status.className="status "+kind;}};
+ if(!await isAuthorizedAdmin()){set("Only the verified BLUSTAKE admin can create virtual games.","error");return;}
+ const name=document.getElementById("virtualGameName").value.trim();
+ const home=document.getElementById("virtualHome").value.trim(),away=document.getElementById("virtualAway").value.trim();
+ const category=document.getElementById("virtualGameCategory").value;
+ const starts=document.getElementById("virtualKickoff").value;
+ const state=document.getElementById("virtualStatus").value;
+ const odds={home:Number(document.getElementById("virtualHomeOdds").value),draw:Number(document.getElementById("virtualDrawOdds").value),away:Number(document.getElementById("virtualAwayOdds").value)};
+ if(!name||!home||!away||home.toLowerCase()===away.toLowerCase()){set("Enter a game name and two different competitors.","error");return;}
+ if(Object.values(odds).some(v=>!Number.isFinite(v)||v<1.01||v>1000)){set("All odds must be between 1.01 and 1000.","error");return;}
+ const btn=document.getElementById("createVirtualGame");btn.disabled=true;
+ try{
+  const {error}=await supabaseClient.from("blustake_virtual_games").insert({name,category,home_name:home,away_name:away,starts_at:starts?new Date(starts).toISOString():null,status:state,odds,created_by:currentUser.id});
+  if(error)throw error;
+  set("Virtual game created.","ok");
+  ["virtualGameName","virtualHome","virtualAway","virtualKickoff"].forEach(id=>document.getElementById(id).value="");
+  await loadVirtualGames();
+ }catch(e){set("Could not create virtual game: "+(e.message||"database error"),"error");}
+ finally{btn.disabled=false;}
+});
+document.addEventListener("click",async e=>{
+ const toggle=e.target.closest("[data-vgame-toggle]"),del=e.target.closest("[data-vgame-delete]");
+ if(!toggle&&!del)return;
+ if(!await isAuthorizedAdmin())return;
+ const id=(toggle||del).dataset.vgameToggle||(toggle||del).dataset.vgameDelete;
+ if(del){
+  if(!confirm("Delete this virtual game?"))return;
+  const {error}=await supabaseClient.from("blustake_virtual_games").delete().eq("id",id);
+  if(error){alert(error.message);return;}
+ }else{
+  const game=blustakeVirtualGames.find(x=>String(x.id)===id);if(!game)return;
+  const {error}=await supabaseClient.from("blustake_virtual_games").update({status:game.status==="published"?"draft":"published"}).eq("id",id);
+  if(error){alert(error.message);return;}
+ }
+ await loadVirtualGames();
+});
 (async function init(){
   if(!window.supabase){setStatus("walletStatus","Supabase JavaScript library failed to load.","error");return;}
   if(SUPABASE_URL.startsWith("PASTE_")||SUPABASE_ANON_KEY.startsWith("PASTE_")){
@@ -2404,6 +2490,7 @@ setInterval(()=>{if(supabaseClient)loadFixtures();},15000);
     window.supabaseClient=supabaseClient;
     supabaseClient.auth.onAuthStateChange(()=>{setTimeout(refreshSession,0);});
     await refreshSession();
+  await loadVirtualGames();
   } catch(err){setStatus("walletStatus","Supabase setup error: "+(err.message||"unknown error"),"error");}
 })();
 </script>
@@ -3160,4 +3247,14 @@ button, a, input, select, textarea {
 .booking-slip-selections .selection>div{flex:1;min-width:0}
 .booking-slip-selections .selection button{white-space:nowrap}
 .booking-mode-tabs button{min-height:42px}
+
+.virtual-games-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.virtual-game-card{background:linear-gradient(135deg,#0b3152,#075b91);color:#fff;border:1px solid #1d6b9c;border-radius:16px;padding:14px;min-width:0}
+.virtual-game-card h3{margin:0 0 5px;font-size:16px;color:#fff}
+.virtual-game-card .virtual-game-meta{font-size:12px;opacity:.82;margin-bottom:12px}
+.virtual-game-odds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.virtual-game-odds button{min-width:0;border:0;border-radius:9px;padding:9px 3px;background:#fff;color:#075b91;font-weight:800}
+.virtual-game-odds button small{display:block;font-size:10px;font-weight:700}
+.virtual-game-admin-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 0;border-bottom:1px solid var(--line,#dce4ed)}
+@media(max-width:520px){.virtual-games-grid{grid-template-columns:1fr}}
 </style>
