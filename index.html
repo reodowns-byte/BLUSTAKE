@@ -761,19 +761,11 @@ body > .header{position:sticky!important;top:0!important;z-index:120!important}
         <button type="button" class="active" id="bookingMultipleTab">Multiple</button>
         <button type="button" id="bookingSingleTab">Single</button>
       </div>
-      <div class="booking-slip-summary">
-        <span class="booking-selection-count" id="slipCount">0</span>
-        <strong>Selections</strong>
-        <span class="booking-total-odds">Total odds <b id="bookingTotalOdds">1.00</b></span>
-        <button type="button" id="clearBookingSelections" aria-label="Clear all selections">✕</button>
-      </div>
       <div id="slipItems" class="slip-empty booking-slip-empty">
         <div class="booking-empty-icon">▤</div>
         <strong>No selections yet</strong>
         <span>Choose odds from a match and they will appear here.</span>
       </div>
-      <div class="booking-people-also"><span>★</span> People also bet on… <span class="booking-expand">⌄</span></div>
-      <div class="booking-bonus-note">Choose qualifying selections to see any available offers</div>
       <!-- Stake, returns and bet action panel removed pending the user's replacement screenshots. -->
 
       <strong id="selectionStat" class="hidden">0</strong>
@@ -1452,10 +1444,10 @@ function getBookingOdds(){
 function renderBookingCode(){
   const items=$("slipItems");
   if(!items)return;
-  $("slipCount").textContent=String(selectedMarkets.length);
+  if($("slipCount"))$("slipCount").textContent=String(selectedMarkets.length);
   $("selectionStat").textContent=String(selectedMarkets.length);
   const odds=getBookingOdds();
-  $("bookingTotalOdds").textContent=selectedMarkets.length?odds.toFixed(2):"1.00";
+  if($("bookingTotalOdds"))$("bookingTotalOdds").textContent=selectedMarkets.length?odds.toFixed(2):"1.00";
   $("bookingTotalOddsBottom").textContent=selectedMarkets.length?odds.toFixed(2):"1.00";
   if(!selectedMarkets.length){
     items.className="slip-empty booking-slip-empty";
