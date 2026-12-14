@@ -738,6 +738,10 @@ body > .header{position:sticky!important;top:0!important;z-index:120!important}
 
   <section id="view-sports" class="view">
     <div class="layout">
+      <section class="section" id="virtualGamesSection" aria-label="BLUSTAKE virtual games">
+        <div class="section-head"><h2>Virtual Games</h2><span class="muted">BLUSTAKE</span></div>
+        <div id="virtualGamesList"><p class="muted">No virtual games are published yet.</p></div>
+      </section>
       <div class="section">
         <div class="section-head"><h2>Matches & fixtures</h2><button class="btn secondary" id="refreshMatches">Refresh</button></div>
         <div class="filters"><button class="pill active">All sports</button><button class="pill">Football</button><button class="pill">Live</button><button class="pill">Upcoming</button></div>
@@ -770,30 +774,8 @@ body > .header{position:sticky!important;top:0!important;z-index:120!important}
       </div>
       <div class="booking-people-also"><span>★</span> People also bet on… <span class="booking-expand">⌄</span></div>
       <div class="booking-bonus-note">Choose qualifying selections to see any available offers</div>
-      <div class="booking-stake-row">
-        <label for="stakeInput">Total Stake</label>
-        <span>GH₵</span>
-        <input id="stakeInput" class="field" type="number" min="0.1" step="0.1" inputmode="decimal" placeholder="min. 0.1" value="">
-      </div>
-      <div class="booking-stake-tools">
-        <button type="button" data-stake-add="100">+100</button>
-        <button type="button" data-stake-add="300">+300</button>
-        <button type="button" data-stake-add="500">+500</button>
-        <label><input type="checkbox" id="defaultStakeCheckbox"> Update default stake</label>
-      </div>
-      <div class="booking-keypad" id="bookingKeypad" aria-label="Stake keypad">
-        <button type="button" data-key="1">1</button><button type="button" data-key="2">2</button><button type="button" data-key="3">3</button><button type="button" data-key="4">4</button><button type="button" data-key="5">5</button><button type="button" data-key="6">6</button><button type="button" data-key="back">⌫</button>
-        <button type="button" data-key="7">7</button><button type="button" data-key="8">8</button><button type="button" data-key="9">9</button><button type="button" data-key="0">0</button><button type="button" data-key=".">.</button><button type="button" data-key="00">00</button><button type="button" data-key="clear">Clear</button>
-        <button type="button" class="booking-keypad-done" data-key="done">Done</button>
-      </div>
-      <div class="booking-insure"><strong>BLUSTAKE</strong><span>Secure bet slip</span></div>
-      <div class="booking-stat-row"><span>Total Odds</span><strong id="bookingTotalOddsBottom">1.00</strong></div>
-      <div class="booking-potential-row"><span>Potential Win</span><strong id="potentialReturn">GH₵0.00</strong></div>
-      <div class="booking-actions">
-        <button type="button" id="bookBetButton">Book Bet</button>
-        <button type="button" id="placeBet" disabled>Place Bet</button>
-      </div>
-      <p class="muted booking-note" id="bookingBetStatus">Select saved match markets, enter a stake, and tap Place Bet. Supabase will validate the wallet and selections before creating a bet.</p>
+      <!-- Stake, returns and bet action panel removed pending the user's replacement screenshots. -->
+
       <strong id="selectionStat" class="hidden">0</strong>
     </div>
   </section>
@@ -991,10 +973,6 @@ body > .header{position:sticky!important;top:0!important;z-index:120!important}
     </div>
   </section>
 
-  <section class="section" id="virtualGamesSection" aria-label="BLUSTAKE virtual games">
-    <div class="section-head"><h2>Virtual Games</h2><span class="muted">BLUSTAKE</span></div>
-    <div id="virtualGamesList" class="virtual-games-grid"><p class="muted">Virtual games will appear here when published by the admin.</p></div>
-  </section>
   <section id="view-admin" class="view hidden">
     <div class="section">
       <h2>BLUSTAKE Admin</h2>
@@ -2416,6 +2394,25 @@ setInterval(()=>{if(supabaseClient)loadFixtures();},15000);
 })();
 
 
+
+document.getElementById("virtualGamesList")?.addEventListener("click",e=>{
+ const button=e.target.closest(".market");
+ if(!button||button.disabled)return;
+ const card=button.closest(".virtual-match");if(!card)return;
+ const odds=Number(button.dataset.odds);
+ if(!Number.isFinite(odds)||odds<=1)return;
+ const teams=card.querySelector(".teams");
+ const match=teams?teams.innerText.replace(/\n+/g," vs ").trim():"Virtual match";
+ const market=button.dataset.market||button.innerText.replace(/\s+/g," ").trim();
+ const existing=selectedMarkets.findIndex(m=>m.match===match&&m.market===market);
+ if(existing>=0){selectedMarkets.splice(existing,1);button.classList.remove("selected");}
+ else{selectedMarkets.push({match,market,odds,fixtureId:"",marketId:"",isExternal:true,virtualGameId:card.dataset.virtualGameId});button.classList.add("selected");}
+ renderBookingCode();
+ const fab=document.getElementById("blustakeFloatingSlip");
+ if(fab){fab.hidden=selectedMarkets.length===0;const badge=fab.querySelector("[data-slip-count]");if(badge)badge.textContent=String(selectedMarkets.length);}
+ const selectionStatus=document.getElementById("marketSelectionStatus");
+ if(selectionStatus){selectionStatus.textContent=selectedMarkets.length+" selection(s) in your booking slip.";selectionStatus.className="status ok";}
+});
 // BLUSTAKE virtual games: admin-managed records, rendered into the shared odds/betslip flow.
 let blustakeVirtualGames=[];
 function renderVirtualGames(){
@@ -2424,9 +2421,18 @@ function renderVirtualGames(){
  if(!games.length){root.innerHTML='<p class="muted">No virtual games are published yet.</p>';return;}
  root.innerHTML=games.map(g=>{
   const odds=g.odds||{};
-  const id=String(g.id);
   const match=String(g.home_name)+" vs "+String(g.away_name);
-  return `<article class="virtual-game-card"><h3>${escapeHtml(g.name)}</h3><div class="virtual-game-meta">${escapeHtml(g.category)} · ${escapeHtml(match)} · ${g.starts_at?new Date(g.starts_at).toLocaleString():"Schedule TBC"}</div><div class="virtual-game-odds">${[["1","home"],["X","draw"],["2","away"]].map(([label,key])=>`<button type="button" data-external-fixture="virtual-${escapeHtml(id)}" data-external-match="${escapeHtml(match)}" data-market="${escapeHtml(g.name)} · ${label}" data-odds="${Number(odds[key])}" aria-label="${label} ${Number(odds[key]).toFixed(2)}"><small>${label}</small>${Number(odds[key]).toFixed(2)}</button>`).join("")}</div></article>`;
+  const kickoff=g.starts_at?new Date(g.starts_at).toLocaleString():"Schedule TBC";
+  return `<article class="match virtual-match" data-virtual-game-id="${escapeHtml(g.id)}">
+    <div class="league"><span>${escapeHtml(g.name)} · ${escapeHtml(g.category)}</span><strong>VIRTUAL</strong></div>
+    <div class="match-body">
+      <div class="match-top"><span>KICK-OFF</span><span>${escapeHtml(kickoff)}</span></div>
+      <div class="teams"><div>${escapeHtml(g.home_name)}</div><span class="vs">VS</span><div>${escapeHtml(g.away_name)}</div></div>
+      <div class="markets">
+       ${[["1","home"],["X","draw"],["2","away"]].map(([label,key])=>`<button type="button" class="market" data-external-fixture="virtual-${escapeHtml(g.id)}" data-external-match="${escapeHtml(match)}" data-market="${escapeHtml(g.name)} · ${label}" data-odds="${Number(odds[key])}"><small>${label}</small>${Number(odds[key]).toFixed(2)}</button>`).join("")}
+      </div>
+    </div>
+  </article>`;
  }).join("");
 }
 async function loadVirtualGames(){
@@ -2929,46 +2935,63 @@ body{background:var(--bg)}
 </style>
 <div id="blustakeBookingDrawer" aria-hidden="true">
  <div class="blustake-drawer-backdrop" data-drawer-close></div>
- <section class="blustake-drawer-panel" role="dialog" aria-modal="true" aria-labelledby="blustakeDrawerTitle">
+ <section class="blustake-drawer-panel" role="dialog" aria-modal="true" aria-label="Betslip">
   <div class="blustake-drawer-grip"></div>
-  <button type="button" class="blustake-drawer-close" data-drawer-close>Close</button>
+  <div class="blustake-drawer-tabs">
+   <button type="button" class="active" id="blustakeDrawerBetslipTab">Betslip</button>
+   <button type="button" id="blustakeDrawerMyBetsTab">My Bets</button>
+   <button type="button" class="blustake-drawer-x" data-drawer-close aria-label="Close betslip">×</button>
+  </div>
   <div class="blustake-drawer-card">
    <div class="blustake-drawer-code-entry">
-    <label class="sr-only" for="blustakeBookingCodeInput">Booking Code</label>
-    <input id="blustakeBookingCodeInput" type="text" autocomplete="off" placeholder="Booking Code">
-    <button type="button" id="blustakeLoadBookingCode" disabled>Load</button>
+    <label for="blustakeBookingCodeInput"># &nbsp;Booking code</label>
+    <div class="blustake-code-load-row">
+     <input id="blustakeBookingCodeInput" type="text" autocomplete="off" placeholder="Enter booking code">
+     <button type="button" id="blustakeLoadBookingCode" disabled>Load</button>
+    </div>
     <p id="blustakeBookingCodeStatus" role="status" aria-live="polite"></p>
+    <p class="blustake-code-help">Got a code from a friend? Load their selections in one tap.</p>
    </div>
    <div id="blustakeDrawerSlipHost"></div>
   </div>
  </section>
 </div>
 <style>
-#blustakeBookingDrawer{display:none;position:fixed;inset:0;z-index:10050}
+#blustakeBookingDrawer{display:none;position:fixed;inset:0;z-index:10050;font-family:inherit}
 #blustakeBookingDrawer.open{display:block}
-#blustakeBookingDrawer .blustake-drawer-panel{max-height:92dvh;display:flex;flex-direction:column;padding-bottom:calc(12px + env(safe-area-inset-bottom))}
-#blustakeBookingDrawer .blustake-drawer-card{border:0;box-shadow:none;overflow:auto;min-height:0}
-.blustake-drawer-code-entry{display:grid;grid-template-columns:minmax(0,1fr) 92px;gap:8px;padding:8px 0 12px;border-bottom:1px solid #e1e8ef}
-.blustake-drawer-code-entry input{min-width:0;height:48px;border:1px solid #dfe3e9;border-radius:10px;padding:0 13px;font-size:16px}
-.blustake-drawer-code-entry button{border:0;border-radius:10px;background:#075b91;color:#fff;font-weight:800}
-.blustake-drawer-code-entry button:disabled{background:#e1e6ed;color:#77808d}
-.blustake-drawer-code-entry p{grid-column:1/-1;margin:0;font-size:12px;color:#64748b}
-#blustakeDrawerSlipHost .booking-slip-page{margin:0 auto;padding-top:8px;box-shadow:none}
-#blustakeDrawerSlipHost .booking-slip-header{display:none}
-.blustake-drawer-backdrop{position:absolute;inset:0;background:#07111dcc;backdrop-filter:blur(5px)}
-.blustake-drawer-panel{position:absolute;left:0;right:0;bottom:0;background:#fff;border-radius:24px 24px 0 0;padding:10px 16px calc(20px + env(safe-area-inset-bottom));box-shadow:0 -8px 35px #0002;max-height:78vh;overflow:auto}
-.blustake-drawer-grip{width:54px;height:5px;border-radius:8px;background:#d0d2d7;margin:2px auto 10px}
-.blustake-drawer-close{display:block;margin:0 0 12px auto;background:none;color:#626b79;font-weight:700;padding:5px 0}
-.blustake-drawer-card{border:1px solid #e0e4eb;border-radius:12px;overflow:hidden;box-shadow:0 2px 6px #0b294514}
-.blustake-drawer-card h2{margin:0;background:var(--navy);color:white;padding:15px 18px;font-size:19px}
-.blustake-drawer-body{padding:20px}
-.blustake-drawer-body p{margin:0 0 16px;color:#707887;line-height:1.5}
-#blustakeBookingCodeInput{width:100%;height:58px;border:1px solid #dfe3e9;border-radius:11px;padding:0 16px;font-size:17px;outline:none}
-#blustakeBookingCodeInput:focus{border-color:var(--blue);box-shadow:0 0 0 3px #075b9118}
-#blustakeLoadBookingCode{width:100%;height:54px;margin-top:16px;border-radius:11px;background:var(--blue);color:#fff;font-weight:800}
-#blustakeLoadBookingCode:disabled{background:#e1e6ed;color:#77808d}
-#blustakeBookingCodeStatus{font-size:13px;margin:10px 0 0!important}
-.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+#blustakeBookingDrawer .blustake-drawer-backdrop{position:absolute;inset:0;background:rgba(8,20,39,.58);backdrop-filter:blur(5px)}
+#blustakeBookingDrawer .blustake-drawer-panel{position:absolute;left:0;right:0;bottom:0;max-height:88dvh;height:min(780px,82dvh);display:flex;flex-direction:column;background:#fff;color:#17243a;border-radius:26px 26px 0 0;overflow:hidden;padding-bottom:env(safe-area-inset-bottom);box-shadow:0 -8px 35px #071a3030}
+#blustakeBookingDrawer .blustake-drawer-grip{width:64px;height:6px;border-radius:8px;background:#e2e7ef;margin:17px auto 13px;flex:none}
+.blustake-drawer-tabs{height:72px;display:grid;grid-template-columns:1fr 1fr 52px;align-items:stretch;border-bottom:1px solid #e4e8ef;flex:none}
+.blustake-drawer-tabs button{border:0;background:#fff;color:#8b94a5;font-size:16px;font-weight:800;position:relative}
+.blustake-drawer-tabs button.active{color:#17243a}
+.blustake-drawer-tabs button.active:after{content:"";position:absolute;left:14%;right:14%;bottom:0;height:4px;background:#075bba;border-radius:5px 5px 0 0}
+.blustake-drawer-tabs .blustake-drawer-x{font-size:30px;font-weight:400;color:#8b94a5}
+#blustakeBookingDrawer .blustake-drawer-card{border:0;box-shadow:none;overflow:auto;min-height:0;flex:1;padding:0 0 16px}
+.blustake-drawer-code-entry{padding:24px 26px 20px;border-bottom:1px solid #e2e7ed;background:#fff}
+.blustake-drawer-code-entry label{display:block;color:#202b40;font-size:16px;font-weight:850;margin:0 0 14px}
+.blustake-code-load-row{display:grid;grid-template-columns:minmax(0,1fr) 118px;gap:12px}
+.blustake-code-load-row input{height:70px;min-width:0;border:1px solid #dfe3ea;border-radius:13px;padding:0 19px;font-size:17px;color:#18263d;background:#fff}
+.blustake-code-load-row input::placeholder{color:#929aaa}
+.blustake-code-load-row button{border:0;border-radius:13px;background:#8bb2f5;color:#fff;font-size:18px;font-weight:850}
+.blustake-code-load-row button:disabled{opacity:.95}
+.blustake-drawer-code-entry p{margin:12px 0 0;color:#8993a4;font-size:14px}
+.blustake-drawer-code-entry .blustake-code-help{font-size:14px;margin-top:14px}
+#blustakeDrawerSlipHost .booking-slip-page{margin:0;min-height:0;padding:0 26px 22px;box-shadow:none;background:#fff}
+#blustakeDrawerSlipHost .booking-slip-header,#blustakeDrawerSlipHost .booking-mode-tabs{display:none!important}
+#blustakeDrawerSlipHost .booking-slip-summary{margin:0 -26px;padding:18px 26px;background:#f3f6fa}
+#blustakeDrawerSlipHost .booking-slip-empty{min-height:290px;border:1px dashed #d7e0eb;border-radius:16px;margin-top:0}
+#blustakeDrawerSlipHost .booking-people-also{margin-top:16px}
+#blustakeDrawerSlipHost .booking-bonus-note{margin-bottom:12px}
+@media(max-width:520px){
+ #blustakeBookingDrawer .blustake-drawer-panel{height:min(82dvh,780px);max-height:90dvh}
+ .blustake-code-load-row{grid-template-columns:minmax(0,1fr) 104px;gap:9px}
+ .blustake-code-load-row input{height:62px;font-size:16px}
+ .blustake-code-load-row button{font-size:16px}
+ .blustake-drawer-code-entry{padding:20px 22px 17px}
+ #blustakeDrawerSlipHost .booking-slip-page{padding-left:22px;padding-right:22px}
+ #blustakeDrawerSlipHost .booking-slip-summary{margin-left:-22px;margin-right:-22px;padding-left:22px;padding-right:22px}
+}
 </style>
 <script>
 (()=>{
@@ -2978,6 +3001,18 @@ body{background:var(--bg)}
  const input=document.getElementById('blustakeBookingCodeInput');
  const load=document.getElementById('blustakeLoadBookingCode');
  const status=document.getElementById('blustakeBookingCodeStatus');
+ const betslipTab=document.getElementById('blustakeDrawerBetslipTab');
+ const myBetsTab=document.getElementById('blustakeDrawerMyBetsTab');
+ myBetsTab?.addEventListener('click',()=>{
+   close();
+   const nav=document.querySelector('[data-view="bets"]')||document.getElementById('bottomMyBets');
+   if(nav)nav.click();
+   else if(typeof showView==="function")showView("bets");
+ });
+ betslipTab?.addEventListener('click',()=>{
+   betslipTab.classList.add('active');myBetsTab?.classList.remove('active');
+ });
+
  const slip=document.querySelector('#view-booking-code .booking-slip-page');
  const originalParent=slip?.parentNode;
  const originalNext=slip?.nextSibling;
@@ -3248,13 +3283,5 @@ button, a, input, select, textarea {
 .booking-slip-selections .selection button{white-space:nowrap}
 .booking-mode-tabs button{min-height:42px}
 
-.virtual-games-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.virtual-game-card{background:linear-gradient(135deg,#0b3152,#075b91);color:#fff;border:1px solid #1d6b9c;border-radius:16px;padding:14px;min-width:0}
-.virtual-game-card h3{margin:0 0 5px;font-size:16px;color:#fff}
-.virtual-game-card .virtual-game-meta{font-size:12px;opacity:.82;margin-bottom:12px}
-.virtual-game-odds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-.virtual-game-odds button{min-width:0;border:0;border-radius:9px;padding:9px 3px;background:#fff;color:#075b91;font-weight:800}
-.virtual-game-odds button small{display:block;font-size:10px;font-weight:700}
-.virtual-game-admin-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 0;border-bottom:1px solid var(--line,#dce4ed)}
-@media(max-width:520px){.virtual-games-grid{grid-template-columns:1fr}}
+
 </style>
